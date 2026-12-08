@@ -1,0 +1,10 @@
+# Local-only tooling and docs; the deployed app is plain static files.
+node_modules
+server.js
+tests
+docs
+planning.md
+complete.md
+package-lock.json
+.git
+.vercel
