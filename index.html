@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An interactive plotting bench for watching bisection, false position, fixed point, Newton, and secant iterations converge.">
+  <meta name="theme-color" content="#e7eae1">
+  <title>Rootwork — Root-finding bench</title>
+  <link rel="icon" href="./src/styles/favicon.svg" type="image/svg+xml">
+  <script>
+    try {
+      const savedTheme = localStorage.getItem('rootwork-theme');
+      const preferred = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : preferred;
+    } catch {
+      // Storage or matchMedia may be unavailable; the app will use its fallback.
+    }
+  </script>
+  <link rel="stylesheet" href="./src/styles/main.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to workspace</a>
+
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Rootwork home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <path class="brand-curve" d="M3 26C10 26 10 6 17 6s7 20 12 20"></path>
+        <path class="brand-axis" d="M3 16h26"></path>
+        <circle class="brand-dot" cx="16" cy="16" r="2.8"></circle>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Rootwork</span>
+        <span class="brand-sub">Numerical methods bench</span>
+      </span>
+    </a>
+
+    <p class="thesis">Watch a guess become a root.</p>
+
+    <div class="topbar-actions">
+      <span id="engine-status" class="engine-status" title="Run state">ready</span>
+      <button id="theme-toggle" class="button button-quiet theme-toggle" type="button" aria-label="Switch to dark theme">
+        <svg class="theme-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <path d="M15.2 12.4A6 6 0 0 1 7.6 4.8a6.2 6.2 0 1 0 7.6 7.6Z"></path>
+        </svg>
+        <span id="theme-label">Dark</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="workspace" class="bench">
+    <aside class="controls" aria-label="Setup and playback">
+      <fieldset id="setup" class="setup">
+        <legend class="sr-only">Run setup</legend>
+
+        <section class="block">
+          <div class="block-head">
+            <h2 class="label">Method</h2>
+            <span class="label-note">5 algorithms</span>
+          </div>
+          <div id="method-list" class="method-list" role="radiogroup" aria-label="Root-finding method"></div>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2 class="label" id="equation-label">Function</h2>
+            <span id="parse-chip" class="chip">unparsed</span>
+          </div>
+
+          <div class="field">
+            <label class="sr-only" for="f-input" id="f-input-label">Function of x</label>
+            <div class="input-line">
+              <span id="f-prefix" class="input-prefix">f(x) =</span>
+              <input id="f-input" class="input mono" type="text" value="x^2 - 2" spellcheck="false" autocomplete="off" autocapitalize="off">
+            </div>
+            <p id="f-note" class="field-note" role="status"></p>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span class="label-small">x min</span>
+              <input id="xmin-input" class="input mono" type="number" step="any" value="-1" inputmode="decimal">
+            </label>
+            <label class="field">
+              <span class="label-small">x max</span>
+              <input id="xmax-input" class="input mono" type="number" step="any" value="3" inputmode="decimal">
+            </label>
+          </div>
+
+          <div id="params" class="params"></div>
+          <p id="formula" class="formula-line"></p>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2 class="label">Stopping</h2>
+            <span class="label-note">step + residual</span>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span class="label-small">Precision</span>
+              <select id="precision-input" class="input mono">
+                <option value="1e-3">1e-3</option>
+                <option value="1e-4">1e-4</option>
+                <option value="1e-5">1e-5</option>
+                <option value="1e-6">1e-6</option>
+                <option value="1e-7">1e-7</option>
+                <option value="1e-8" selected>1e-8</option>
+                <option value="1e-9">1e-9</option>
+                <option value="1e-10">1e-10</option>
+                <option value="1e-11">1e-11</option>
+                <option value="1e-12">1e-12</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="label-small">Max iterations</span>
+              <input id="max-iter-input" class="input mono" type="number" min="1" max="10000" step="1" value="100" inputmode="numeric">
+            </label>
+          </div>
+          <details class="tolerance-details">
+            <summary class="label-small">Specific tolerances</summary>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">Abs step tol</span>
+                <input id="abs-tol-input" class="input mono" type="number" step="any" min="0" placeholder="= precision" inputmode="decimal">
+              </label>
+              <label class="field">
+                <span class="label-small">Rel step tol</span>
+                <input id="rel-tol-input" class="input mono" type="number" step="any" min="0" placeholder="= precision" inputmode="decimal">
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">Residual tol</span>
+                <input id="residual-tol-input" class="input mono" type="number" step="any" min="0" placeholder="= precision" inputmode="decimal">
+              </label>
+              <label class="field">
+                <span class="label-small">Bracket tol</span>
+                <input id="bracket-tol-input" class="input mono" type="number" step="any" min="0" placeholder="= abs step" inputmode="decimal">
+              </label>
+            </div>
+            <p class="field-note">Blank fields follow the shared precision; blank bracket tolerance follows the absolute step tolerance.</p>
+          </details>
+        </section>
+      </fieldset>
+
+      <section class="block playback-block">
+        <div class="block-head">
+          <h2 class="label">Playback</h2>
+          <span id="speed-value" class="label-note">220 ms / step</span>
+        </div>
+        <label class="sr-only" for="speed-input">Playback speed in milliseconds per step</label>
+        <input id="speed-input" class="range" type="range" min="30" max="900" step="10" value="220">
+      </section>
+
+      <div class="run-actions">
+        <button id="start-button" class="button button-primary" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 2.8v10.4L13 8 4 2.8Z"></path></svg>
+          <span id="start-label">Start</span>
+        </button>
+        <button id="step-button" class="button" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3v10l7-5-7-5Zm8 0h2v10h-2V3Z"></path></svg>
+          Step
+        </button>
+        <button id="pause-button" class="button" type="button" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 3h3v10H4V3Zm5 0h3v10H9V3Z"></path></svg>
+          <span id="pause-label">Pause</span>
+        </button>
+        <button id="stop-button" class="button" type="button" disabled>
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4h8v8H4V4Z"></path></svg>
+          Stop
+        </button>
+        <button id="reset-button" class="button button-quiet" type="button" disabled>Reset</button>
+      </div>
+
+      <p id="run-message" class="run-message" role="status">Ready. Choose a method, then start.</p>
+
+      <details id="notices" class="notices" hidden>
+        <summary id="notices-summary">Checks</summary>
+        <ul id="notices-list"></ul>
+      </details>
+
+      <section class="block history-block">
+        <div class="block-head">
+          <h2 class="label">Recent runs</h2>
+          <button id="clear-history" class="link-button" type="button">Clear</button>
+        </div>
+        <ol id="history-list" class="history-list"></ol>
+        <p id="history-empty" class="field-note">Completed runs will be listed here.</p>
+      </section>
+    </aside>
+
+    <section class="stage" aria-label="Iteration plot">
+      <div class="stage-head">
+        <div class="stage-title">
+          <p class="eyebrow">Now plotting</p>
+          <h1 id="plot-title" class="plot-title">f(x) = x^2 - 2</h1>
+          <p id="plot-sub" class="plot-sub">Bisection · bracket [1, 2]</p>
+        </div>
+        <div class="legend" aria-hidden="true">
+          <span class="legend-item"><i class="legend-line is-function"></i>function</span>
+          <span class="legend-item"><i class="legend-dot"></i>iterate</span>
+          <span class="legend-item"><i class="legend-line is-guide"></i>guide</span>
+        </div>
+      </div>
+
+      <div class="plot-row">
+        <div id="plot" class="plot" aria-label="Plot of the function and current iteration"></div>
+        <aside class="gauge" aria-label="Residual convergence gauge">
+          <span class="gauge-title" aria-hidden="true">|f(x)|</span>
+          <div class="gauge-rail" aria-hidden="true">
+            <span class="gauge-tick" style="top: 0%"></span>
+            <span class="gauge-tick" style="top: 25%"></span>
+            <span class="gauge-tick" style="top: 50%"></span>
+            <span class="gauge-tick" style="top: 75%"></span>
+            <span class="gauge-tick" style="top: 100%"></span>
+            <span class="gauge-target-line" style="top: 100%"></span>
+            <span id="gauge-marker" class="gauge-marker" hidden></span>
+          </div>
+          <span id="gauge-value" class="gauge-value">—</span>
+          <span id="gauge-target" class="gauge-target">tol</span>
+        </aside>
+      </div>
+
+      <section class="analysis" aria-label="Convergence analysis">
+        <div class="analysis-head">
+          <h2 class="label">Convergence analysis</h2>
+          <label class="analysis-toggle">
+            <input id="analysis-log" type="checkbox">
+            Log scale
+          </label>
+        </div>
+        <div id="analysis-plots" class="analysis-grid">
+          <figure class="analysis-cell">
+            <figcaption>approximation x<sub>n</sub></figcaption>
+            <div id="analysis-approx" class="analysis-plot"></div>
+          </figure>
+          <figure class="analysis-cell">
+            <figcaption>step error |Δx|</figcaption>
+            <div id="analysis-error" class="analysis-plot"></div>
+          </figure>
+          <figure class="analysis-cell">
+            <figcaption>residual |f(x<sub>n</sub>)|</figcaption>
+            <div id="analysis-residual" class="analysis-plot"></div>
+          </figure>
+          <figure class="analysis-cell" id="analysis-width-cell">
+            <figcaption>interval width</figcaption>
+            <div id="analysis-width" class="analysis-plot"></div>
+            <p id="analysis-width-empty" class="analysis-empty" hidden>Bracketing methods only.</p>
+          </figure>
+        </div>
+        <p id="analysis-note" class="field-note">Run a method to plot approximation, error, residual, and interval width against iteration.</p>
+      </section>
+
+      <div class="readout" aria-label="Current iteration">
+        <div class="readout-cell">
+          <span class="readout-label">n</span>
+          <strong id="out-n" class="readout-value">—</strong>
+        </div>
+        <div class="readout-cell">
+          <span class="readout-label">x<sub>n</sub></span>
+          <strong id="out-x" class="readout-value">—</strong>
+        </div>
+        <div class="readout-cell">
+          <span class="readout-label" id="out-fx-label">f(x<sub>n</sub>)</span>
+          <strong id="out-fx" class="readout-value">—</strong>
+        </div>
+        <div class="readout-cell">
+          <span class="readout-label">step</span>
+          <strong id="out-step" class="readout-value">—</strong>
+        </div>
+        <div class="readout-cell readout-status">
+          <span class="readout-label">status</span>
+          <strong id="out-status" class="readout-value">idle</strong>
+        </div>
+      </div>
+
+      <div class="metrics-strip" aria-label="Run metrics">
+        <div class="metric">
+          <span class="metric-label">rel. step</span>
+          <strong id="out-rel" class="metric-value">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">% step</span>
+          <strong id="out-pct" class="metric-value">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">f evals</span>
+          <strong id="out-evals-f" class="metric-value">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">f′ evals</span>
+          <strong id="out-evals-prime" class="metric-value">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">compute</span>
+          <strong id="out-time" class="metric-value">—</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">reason</span>
+          <strong id="out-reason" class="metric-value">—</strong>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section class="tabs-shell" aria-label="Analysis">
+    <div class="tabs" role="tablist" aria-label="Analysis views">
+      <button id="tab-iterations" class="tab" role="tab" aria-selected="true" aria-controls="panel-iterations" tabindex="0">Iteration table</button>
+      <button id="tab-compare" class="tab" role="tab" aria-selected="false" aria-controls="panel-compare" tabindex="-1">Compare</button>
+      <button id="tab-learn" class="tab" role="tab" aria-selected="false" aria-controls="panel-learn" tabindex="-1">Learn</button>
+      <button id="tab-export" class="tab" role="tab" aria-selected="false" aria-controls="panel-export" tabindex="-1">Export</button>
+    </div>
+
+    <div id="panel-iterations" class="panel" role="tabpanel" aria-labelledby="tab-iterations">
+      <div class="table-wrap" id="table-wrap">
+        <table class="iteration-table">
+          <caption class="sr-only">Iteration history: step number, approximation, residual, step size, relative and percentage step error, evaluation counts, and status.</caption>
+          <thead>
+            <tr>
+              <th scope="col">n</th>
+              <th scope="col">x<sub>n</sub></th>
+              <th scope="col" id="th-fx">f(x<sub>n</sub>)</th>
+              <th scope="col">|Δx|</th>
+              <th scope="col">rel. err</th>
+              <th scope="col">% err</th>
+              <th scope="col">f evals</th>
+              <th scope="col">f′ evals</th>
+              <th scope="col">status</th>
+            </tr>
+          </thead>
+          <tbody id="iteration-body"></tbody>
+        </table>
+        <p id="table-empty" class="empty-state">No iterations yet. Run a method to fill the ledger.</p>
+      </div>
+    </div>
+
+    <div id="panel-compare" class="panel" role="tabpanel" aria-labelledby="tab-compare" hidden>
+      <div class="compare-grid">
+        <section class="compare-setup" aria-label="Comparison setup">
+          <p class="eyebrow">One function · one tolerance</p>
+          <h2>Comparison bench</h2>
+          <p class="compare-intro">All five methods receive the same f(x), stopping settings, and optional reference root. Bracket methods use [a, b]; Newton and fixed point use x0; secant starts at x0 and the far bracket end.</p>
+
+          <div class="compare-fields">
+            <label class="field">
+              <span class="label-small">f(x)</span>
+              <input id="cmp-f-input" class="input mono" type="text" value="x^2 - 2" spellcheck="false" autocomplete="off">
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">a · lower</span>
+                <input id="cmp-a" class="input mono" type="number" step="any" value="1">
+              </label>
+              <label class="field">
+                <span class="label-small">b · upper</span>
+                <input id="cmp-b" class="input mono" type="number" step="any" value="2">
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">x0 · point guess</span>
+                <input id="cmp-x0" class="input mono" type="number" step="any" value="1.5">
+              </label>
+              <label class="field">
+                <span class="label-small">g(x) · optional</span>
+                <input id="cmp-g-input" class="input mono" type="text" placeholder="auto from f(x)" spellcheck="false" autocomplete="off">
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">Newton derivative</span>
+                <select id="cmp-derivative-mode" class="input mono">
+                  <option value="symbolic">symbolic</option>
+                  <option value="numeric">numeric</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="label-small">Reference root · optional</span>
+                <input id="cmp-true-root" class="input mono" type="number" step="any" placeholder="N/A">
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">Precision</span>
+                <input id="cmp-precision" class="input mono" type="number" step="any" min="0" value="0.00000001">
+              </label>
+              <label class="field">
+                <span class="label-small">Max iterations</span>
+                <input id="cmp-max-iter" class="input mono" type="number" step="1" min="1" value="100">
+              </label>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span class="label-small">Cost weight · f</span>
+              <input id="cmp-weight-f" class="input mono" type="number" step="any" min="0" value="1">
+            </label>
+            <label class="field">
+              <span class="label-small">Cost weight · f′</span>
+              <input id="cmp-weight-fprime" class="input mono" type="number" step="any" min="0" value="2">
+            </label>
+          </div>
+
+          <div class="compare-actions">
+            <button id="cmp-run" class="button" type="button">Run comparison</button>
+            <button id="cmp-copy" class="button button-quiet" type="button">Copy main setup</button>
+            <button id="cmp-preset" class="button button-quiet" type="button">Repeated-root example</button>
+          </div>
+          <p id="cmp-setup-note" class="field-note">Weighted cost: f = 1, f′ = 2 per call (editable above). A numeric derivative really uses two f evaluations; a symbolic derivative is charged the same rate.</p>
+
+          <fieldset class="sweep-controls">
+            <legend class="label-small">Starting-point sensitivity</legend>
+            <div class="field-row">
+              <label class="field">
+                <span class="label-small">From x0</span>
+                <input id="cmp-sweep-start" class="input mono" type="number" step="any" value="0.5">
+              </label>
+              <label class="field">
+                <span class="label-small">To x0</span>
+                <input id="cmp-sweep-end" class="input mono" type="number" step="any" value="2.5">
+              </label>
+              <label class="field">
+                <span class="label-small">Steps</span>
+                <input id="cmp-sweep-steps" class="input mono" type="number" step="1" min="2" max="21" value="9">
+              </label>
+            </div>
+            <button id="cmp-sweep-run" class="button button-quiet" type="button">Run sweep</button>
+          </fieldset>
+        </section>
+
+        <section class="compare-output" aria-label="Comparison results">
+          <div id="cmp-table" class="compare-table-wrap" hidden></div>
+          <div id="cmp-residual-plot" class="cmp-plot cmp-plot-wide" hidden></div>
+          <div class="cmp-plot-row">
+            <div id="cmp-cost-plot" class="cmp-plot" hidden></div>
+            <div id="cmp-error-plot" class="cmp-plot" hidden></div>
+            <div id="cmp-sweep-plot" class="cmp-plot" hidden></div>
+          </div>
+          <div id="cmp-explain" class="compare-explain" hidden></div>
+          <p id="cmp-result-note" class="field-note">Run a comparison to fill the table and analysis plots.</p>
+        </section>
+      </div>
+    </div>
+
+    <div id="panel-learn" class="panel" role="tabpanel" aria-labelledby="tab-learn" hidden>
+      <div class="learn-head">
+        <p class="eyebrow">Method notes</p>
+        <h2 id="learn-name">Bisection</h2>
+        <p id="learn-description" class="learn-description"></p>
+        <p class="learn-intro">
+          One section per method: the mathematics, the formula, what the picture is doing, what you
+          may assume, where it wins, where it breaks, and how it is used in science and engineering.
+          The active method is highlighted.
+        </p>
+      </div>
+      <div id="learn-root"></div>
+    </div>
+
+    <div id="panel-export" class="panel" role="tabpanel" aria-labelledby="tab-export" hidden>
+      <div class="export-grid">
+        <div>
+          <p class="eyebrow">Take it with you</p>
+          <h2>Report and export</h2>
+          <p>The report records the function, starting data, tolerances, final status, performance metrics, iteration history, and graphs. The iteration CSV keeps the full ledger with method-specific columns; the comparison CSV is a one-row-per-method summary.</p>
+        </div>
+        <div class="export-actions">
+          <button id="export-csv" class="button" type="button" disabled>Download iteration CSV</button>
+          <button id="export-comparison-csv" class="button" type="button" disabled>Download comparison CSV</button>
+          <button id="export-png" class="button" type="button" disabled>Download plot PNG</button>
+          <button id="print-report" class="button button-quiet" type="button" disabled>Print report</button>
+          <p id="export-note" class="field-note">Run at least one iteration to unlock export.</p>
+        </div>
+      </div>
+      <section id="report-view" class="report-view" aria-label="Run report" aria-live="polite"></section>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <span>Rootwork · CSE 4746 Project 01</span>
+    <span>Algorithms hand-written · parsing by mathjs · plotting by Plotly</span>
+  </footer>
+
+  <script src="./vendor/mathjs/math.js"></script>
+  <script src="./vendor/plotly/plotly.min.js"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "mathjs": "./src/ui/mathjs-shim.js"
+      }
+    }
+  </script>
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>

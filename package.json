@@ -1,0 +1,20 @@
+{
+  "name": "interactive-root-finding-visualizer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive Root-Finding Algorithms Visualizer (CSE 4746, Project 01)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"tests/**/*.test.js\"",
+    "test:browser": "node tests/browser/run.mjs",
+    "report": "node tests/run-report.js"
+  },
+  "dependencies": {
+    "mathjs": "15.3.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2",
+    "plotly.js-dist-min": "^4.3.1"
+  }
+}
